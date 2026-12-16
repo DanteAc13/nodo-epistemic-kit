@@ -1,0 +1,33 @@
+{
+  "name": "nodo-epistemic-kit",
+  "version": "0.1.0",
+  "description": "Open, zero-dependency TypeScript primitives for private/shared note boundaries, sandboxed formula verification, and V1-to-V2 peer revision in low-bandwidth community tools.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./privacy-boundary": "./src/privacy-boundary.ts",
+    "./formula-evaluator": "./src/formula-evaluator.ts",
+    "./epistemic-unit": "./src/epistemic-unit.ts"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.ts"
+  },
+  "keywords": [
+    "epistemic",
+    "privacy-boundary",
+    "low-bandwidth",
+    "peer-review",
+    "formula-evaluator",
+    "public-interest-ai"
+  ],
+  "author": "Dan Acosta",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DanteAc13/nodo-epistemic-kit.git"
+  },
+  "homepage": "https://nodo-aaa-preview.vercel.app"
+}
