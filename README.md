@@ -1,6 +1,6 @@
 # nodo-epistemic-kit
 
-Open, zero-dependency TypeScript building blocks extracted from [NODO](https://nodo-aaa-preview.vercel.app) for private-first collaboration, deterministic formula checks, and low-bandwidth peer verification (`V1 -> V2`).
+Open, zero-dependency TypeScript primitives extracted from [NODO](https://nodo-workspace.vercel.app) — an open knowledge and social innovation ecosystem closing schooling, urban-rural, economic, and gender gaps across Latin America and its diaspora.
 
 ## Why this exists
 
@@ -87,8 +87,8 @@ const budget = checkPayloadBudget(JSON.stringify(updated), DEFAULT_OFFLINE_KIT_B
 ## Live prototype
 
 Explore NODO's interactive demo workspace and open audiovisual unit:
-- [https://nodo-aaa-preview.vercel.app](https://nodo-aaa-preview.vercel.app)
-- [https://nodo-aaa-preview.vercel.app/explorar](https://nodo-aaa-preview.vercel.app/explorar)
+- [https://nodo-workspace.vercel.app](https://nodo-workspace.vercel.app)
+- [https://nodo-workspace.vercel.app/explorar](https://nodo-workspace.vercel.app/explorar)
 
 ## License
 
