@@ -12,11 +12,13 @@ import {
   type EpistemicUnit,
 } from "../src/index.ts";
 
-const [minutes = "40", format, ...extra] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const asJson = args.at(-1) === "--json";
+if (asJson) args.pop();
+const [minutes = "40"] = args;
 const review = Number(minutes);
-if (!/^\d+$/.test(minutes) || !Number.isSafeInteger(review) ||
-    review > Number.MAX_SAFE_INTEGER - 10 ||
-    (format !== undefined && format !== "--json") || extra.length) {
+if (args.length > 1 || !/^\d+$/.test(minutes) || !Number.isSafeInteger(review) ||
+    review > Number.MAX_SAFE_INTEGER - 10) {
   console.error("Usage: node examples/peer-review.ts [whole review minutes] [--json]");
   process.exit(1);
 }
@@ -37,8 +39,13 @@ const inputs = { manual: 45, draft: 10, review };
 const formula = "manual - (draft + review)";
 const estimate = evaluateFormula("manual - draft", inputs);
 const saved = evaluateFormula(formula, inputs);
+
+function minuteUnit(count: number): string {
+  return Math.abs(count) === 1 ? "minute" : "minutes";
+}
+
 const outcome = saved === 0 ? "no change" :
-  Math.abs(saved) + (saved > 0 ? " minutes saved" : " extra minutes");
+  saved > 0 ? `${saved} ${minuteUnit(saved)} saved` : `${-saved} extra ${minuteUnit(saved)}`;
 const v1: EpistemicUnit = {
   id: "report",
   title: "Does AI save time on the weekly library report?",
@@ -62,7 +69,7 @@ const revision = appendPeerRevision(v1, {
   fieldCondition: "The draft counted computer outages as available seats.",
   updatedClaims: [
     { id: "saving", status: "observation",
-      statement: "Checking took " + review + " minutes. Net result: " + outcome + ".",
+      statement: `Checking took ${review} ${minuteUnit(review)}. Net result: ${outcome}.`,
       source: { title: "Fictional time log", locator: "Week 2" } },
     { id: "next", status: "open_question",
       statement: "Would a different library spend as long checking the same report?" },
@@ -82,7 +89,7 @@ const example = {
   unit,
 };
 const json = JSON.stringify(example, null, 2);
-if (format === "--json") {
+if (asJson) {
   console.log(json);
 } else {
   console.log("Synthetic example · " + unit.title);

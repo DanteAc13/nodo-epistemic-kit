@@ -37,3 +37,39 @@ test("the demo labels the example and rejects invalid input without exporting a 
     assert.equal(invalid.stdout, "");
   }
 });
+
+test("--json alone exports the default 40-minute record and rejects misplaced flags", () => {
+  const implicit = demo("--json");
+  const explicit = demo("40", "--json");
+  assert.equal(implicit.status, 0, implicit.stderr);
+  assert.equal(explicit.status, 0, explicit.stderr);
+  assert.equal(implicit.stdout, explicit.stdout);
+  assert.equal(JSON.parse(implicit.stdout).calculation.inputs.review, 40);
+
+  for (const args of [["--json", "20"], ["--json", "--json"], ["20", "30", "--json"], ["--other"]]) {
+    const invalid = demo(...args);
+    assert.equal(invalid.status, 1);
+    assert.equal(invalid.stdout, "");
+    assert.match(invalid.stderr, /Usage:/);
+  }
+});
+
+test("review and net minutes agree in the claim, print summary and terminal", () => {
+  for (const [minutes, expected] of [
+    [1, "34 minutes saved"],
+    [34, "1 minute saved"],
+    [35, "no change"],
+    [36, "1 extra minute"],
+  ] as const) {
+    const exported = demo(String(minutes), "--json");
+    assert.equal(exported.status, 0, exported.stderr);
+    const { unit } = JSON.parse(exported.stdout);
+    const duration = minutes === 1 ? "1 minute" : minutes + " minutes";
+    assert.equal(unit.revisions[0].updatedClaims[0].statement,
+      "Checking took " + duration + ". Net result: " + expected + ".");
+    assert.ok(unit.printableText.endsWith("V2 after review: " + expected + "."));
+    const terminal = demo(String(minutes));
+    assert.equal(terminal.status, 0, terminal.stderr);
+    assert.ok(terminal.stdout.includes("Result: " + expected + "."));
+  }
+});
