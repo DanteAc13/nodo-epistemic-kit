@@ -89,3 +89,33 @@ describe("formula-evaluator", () => {
     });
   });
 });
+
+it("rejects amounts that cannot be represented safely in micro-units", () => {
+  for (const invalid of [1e-8, 1e14, Number.MAX_VALUE]) {
+    assert.throws(() => verifyBreakEven({ fixedCost: invalid, unitPrice: 2, unitVariableCost: 1 }), /micro-units/);
+  }
+});
+
+it("agrees with integer-cent arithmetic for viable, zero and negative margins", () => {
+  for (const fixed of [0, 1, 10, 99, 1000, 50123]) {
+    for (const price of [1, 29, 100, 250]) {
+      for (const cost of [0, 1, 25, 98, 300]) {
+        const actual = verifyBreakEven({ fixedCost: fixed / 100, unitPrice: price / 100, unitVariableCost: cost / 100 });
+        const margin = price - cost;
+        assert.equal(actual.breakEvenUnits, margin > 0 ? Math.ceil(fixed / margin) : null);
+        assert.equal(actual.feasible, margin > 0);
+      }
+    }
+  }
+});
+
+it("uses lazy conditional branches and rejects invalid inputs and intermediate results", () => {
+  assert.equal(evaluateFormula("if(d == 0, 0, 1 / d)", { d: 0 }), 0);
+  assert.equal(evaluateFormula("d != 0 ? 1 / d : 9", { d: 0 }), 9);
+  assert.throws(() => evaluateFormula("bad", Object.create({ bad: 4 })), /Unknown variable/);
+  assert.throws(() => evaluateFormula("x", { x: NaN }), /finite/);
+  assert.throws(() => evaluateFormula("x * 2", { x: Number.MAX_VALUE }), /finite/);
+  assert.throws(() => evaluateFormula("clamp(1, 2, 0)"), /low <= high/);
+  assert.throws(() => evaluateFormula("1.2.3"), /decimal point/);
+  assert.throws(() => verifyBreakEven({ fixedCost: 2, unitPrice: 1.0000001, unitVariableCost: 1 }), /micro-units/);
+});

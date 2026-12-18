@@ -52,103 +52,132 @@ export interface ValidationResult {
   issues: ValidationIssue[];
 }
 
-function validateClaims(
-  claims: readonly EpistemicClaim[],
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+// Dates are useful for paper records. Timestamps must include a time zone.
+// Date.parse alone silently normalizes some impossible days into the next month.
+function isIsoDate(value: unknown): boolean {
+  if (typeof value !== "string" ||
+      !/^\d{4}-\d\d-\d\d(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/.test(value)) {
+    return false;
+  }
+  const day = value.slice(0, 10);
+  const midnight = new Date(day);
+  return Number.isFinite(Date.parse(value)) && Number.isFinite(midnight.getTime()) &&
+    midnight.toISOString().startsWith(day);
+}
+
+function validateAttribution(
+  record: Record<string, unknown>,
   prefix: string,
   issues: ValidationIssue[],
 ): void {
-  for (const claim of claims) {
-    if (!claim.statement.trim()) {
-      issues.push({
-        field: `${prefix}.${claim.id}`,
-        message: "claim statement cannot be empty",
-      });
+  if (!hasText(record.authorLabel)) {
+    issues.push({ field: prefix + "authorLabel", message: "authorLabel is required" });
+  }
+  if (!isIsoDate(record.createdAtIso)) {
+    issues.push({ field: prefix + "createdAtIso", message: "use an ISO date or timestamp with a time zone" });
+  }
+}
+
+function validateClaims(
+  claims: unknown,
+  prefix: string,
+  issues: ValidationIssue[],
+): void {
+  if (!Array.isArray(claims) || claims.length === 0) {
+    issues.push({ field: prefix, message: "at least one claim is required" });
+    return;
+  }
+  const seen = new Set<string>();
+  for (const [index, claim] of claims.entries()) {
+    const field = prefix + "." + index;
+    if (!isRecord(claim)) {
+      issues.push({ field, message: "expected a claim object" });
+      continue;
     }
-    if (claim.status === "observation" && !claim.source?.title?.trim()) {
-      issues.push({
-        field: `${prefix}.${claim.id}.source`,
-        message: "observations must cite a verifiable source title",
-      });
+    if (!hasText(claim.id) || seen.has(claim.id.trim())) {
+      issues.push({ field: field + ".id", message: "claim IDs must be nonempty and unique within a version" });
+    } else {
+      seen.add(claim.id.trim());
+    }
+    if (!hasText(claim.statement)) {
+      issues.push({ field: field + ".statement", message: "claim statement cannot be empty" });
+    }
+    if (claim.status !== "observation" && claim.status !== "assumption" && claim.status !== "open_question") {
+      issues.push({ field: field + ".status", message: "unknown claim status" });
+    }
+    const source = claim.source;
+    if (source === undefined && claim.status !== "observation") continue;
+    if (!isRecord(source) || !hasText(source.title)) {
+      issues.push({ field: field + ".source", message: "cite a verifiable source title" });
+      continue;
+    }
+    for (const key of ["url", "locator"]) {
+      if (source[key] !== undefined && !hasText(source[key])) {
+        issues.push({ field: field + ".source." + key, message: "expected nonempty text" });
+      }
+    }
+    const seconds = source.timestampSeconds;
+    if (seconds !== undefined && (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0)) {
+      issues.push({ field: field + ".source.timestampSeconds", message: "expected nonnegative finite seconds" });
     }
   }
 }
 
-export function validateEpistemicUnit(unit: EpistemicUnit): ValidationResult {
+/** Check JSON data at the import boundary. Source titles provide a reference. Verification remains a human task. */
+export function validateEpistemicUnit(unit: unknown): ValidationResult {
   const issues: ValidationIssue[] = [];
-
-  if (!unit.id.trim()) issues.push({ field: "id", message: "id is required" });
-  if (!unit.title.trim()) {
-    issues.push({ field: "title", message: "title is required" });
+  if (!isRecord(unit)) {
+    return { valid: false, issues: [{ field: "unit", message: "expected an object" }] };
   }
-  if (!unit.authorLabel.trim()) {
-    issues.push({ field: "authorLabel", message: "authorLabel is required" });
+  for (const key of ["id", "title", "printableText"]) {
+    if (!hasText(unit[key])) issues.push({ field: key, message: key + " is required" });
   }
-  if (!unit.printableText.trim()) {
-    issues.push({
-      field: "printableText",
-      message: "printableText fallback is required for offline/print use",
-    });
-  }
-  if (unit.v1Claims.length === 0) {
-    issues.push({
-      field: "v1Claims",
-      message: "at least one V1 claim is required",
-    });
-  }
-
+  validateAttribution(unit, "", issues);
   validateClaims(unit.v1Claims, "v1Claims", issues);
-
-  let expectedVersion = 2;
-  for (const rev of unit.revisions) {
-    if (rev.version !== expectedVersion) {
-      issues.push({
-        field: `revisions.${rev.version}`,
-        message: `expected sequential version ${expectedVersion}, got ${rev.version}`,
-      });
+  if (!Array.isArray(unit.revisions)) {
+    issues.push({ field: "revisions", message: "expected an array" });
+  } else {
+    for (const [index, revision] of unit.revisions.entries()) {
+      const field = "revisions." + index;
+      if (!isRecord(revision)) {
+        issues.push({ field, message: "expected a revision object" });
+        continue;
+      }
+      if (revision.version !== index + 2) {
+        issues.push({ field: field + ".version", message: "expected sequential version " + (index + 2) });
+      }
+      validateAttribution(revision, field + ".", issues);
+      for (const key of ["summaryOfChange", "fieldCondition"]) {
+        if (!hasText(revision[key])) issues.push({ field: field + "." + key, message: key + " is required" });
+      }
+      validateClaims(revision.updatedClaims, field + ".updatedClaims", issues);
     }
-    if (!rev.summaryOfChange.trim() || !rev.fieldCondition.trim()) {
-      issues.push({
-        field: `revisions.${rev.version}`,
-        message: "peer revisions must record summaryOfChange and fieldCondition",
-      });
-    }
-    validateClaims(
-      rev.updatedClaims,
-      `revisions.${rev.version}.updatedClaims`,
-      issues,
-    );
-    expectedVersion += 1;
   }
-
   return { valid: issues.length === 0, issues };
 }
 
-/**
- * Appends a peer revision (V2, V3, ...) with deep cloning so V1 authorship,
- * claims, and nested source anchors can never be mutated retroactively.
- */
+/** Return a new record without sharing mutable references with either input. */
 export function appendPeerRevision(
   unit: EpistemicUnit,
   revision: Omit<PeerRevision, "version">,
 ): EpistemicUnit {
-  const cloned = structuredClone(unit);
-  const nextVersion = cloned.revisions.length + 2;
-  const nextUnit: EpistemicUnit = {
-    ...cloned,
-    revisions: [
-      ...cloned.revisions,
-      {
-        ...structuredClone(revision),
-        version: nextVersion,
-      },
-    ],
-  };
-
+  const nextUnit = structuredClone(unit);
+  nextUnit.revisions.push({
+    ...structuredClone(revision),
+    version: nextUnit.revisions.length + 2,
+  });
   const check = validateEpistemicUnit(nextUnit);
   if (!check.valid) {
-    throw new Error(
-      `Invalid peer revision: ${check.issues.map((i) => `${i.field}: ${i.message}`).join("; ")}`,
-    );
+    const details = check.issues.map((issue) => issue.field + ": " + issue.message);
+    throw new Error("Invalid peer revision: " + details.join("; "));
   }
   return nextUnit;
 }

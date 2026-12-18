@@ -525,9 +525,16 @@ export function verifyBreakEven(
   // Operate in scaled integer micro-units (1e6) so decimal prices like 0.30 - 0.20 = 0.10
   // never produce floating-point ceiling off-by-one errors (e.g., ceil(1 / 0.09999999999999998) = 11).
   const SCALE = 1_000_000;
-  const fixedScaled = Math.round(fixedCost * SCALE);
-  const priceScaled = Math.round(unitPrice * SCALE);
-  const varScaled = Math.round(unitVariableCost * SCALE);
+  function toMicroUnits(value: number): number {
+    const scaled = Math.round(value * SCALE);
+    if (!Number.isSafeInteger(scaled) || scaled / SCALE !== value) {
+      throw new RangeError("Amounts must be representable in safe integer micro-units");
+    }
+    return scaled;
+  }
+  const fixedScaled = toMicroUnits(fixedCost);
+  const priceScaled = toMicroUnits(unitPrice);
+  const varScaled = toMicroUnits(unitVariableCost);
 
   const marginScaled = evaluateFormula("priceScaled - varScaled", {
     priceScaled,

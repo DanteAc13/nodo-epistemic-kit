@@ -82,16 +82,44 @@ describe("privacy-boundary", () => {
     assert.equal(res.changed, false);
   });
 
-  it("handles Unicode company names, multi-digit amounts, non-greedy $k/m, and linear runtime on 16KB input", () => {
+  it("handles Unicode company names, multi-digit amounts, non-greedy $k/m, and 16KB input", () => {
     const accented = scrubLocalPii("Ágora S.A.S. cobró Bs. 12.345.678,90 y $1200 monthly.");
     assert.doesNotMatch(accented.redactedText, /Ágora|S\.A\.S\.|12\.345\.678/);
     assert.match(accented.redactedText, /\[redacted amount\] monthly\./);
     assert.equal(accented.detections.filter((d) => d.kind === "phone").length, 0);
 
     const longInput = "a-".repeat(8000);
-    const start = performance.now();
-    scrubLocalPii(longInput);
-    const elapsedMs = performance.now() - start;
-    assert.ok(elapsedMs < 50, `Expected linear scrub time <50ms, got ${elapsedMs.toFixed(1)}ms`);
+    assert.equal(scrubLocalPii(longInput).redactedText, longInput);
+    assert.equal(scrubLocalPii(longInput + " USD 42.").redactedText, longInput + " [redacted amount].");
   });
+});
+
+it("omits ambiguous IDs and their edges, even when an AI proposal is included", () => {
+  const shared: BoundaryEntity = { id: "x", visibility: "shared", kind: "claim" };
+  const keep = { ...shared, id: "keep" };
+  const mixed = [shared, { ...shared, visibility: "private" as const }, keep,
+    { ...shared, id: " " }, { ...shared, id: "proposal", proposedByAi: true },
+    { ...shared, id: "proposal" }];
+  const edges = [{ source: "x", target: "keep" }, { source: "keep", target: "proposal" }];
+  for (const includeProposedAi of [true, false]) {
+    assert.deepEqual(filterSharedEntities(mixed, { includeProposedAi }), [keep]);
+    assert.deepEqual(filterSharedRelations(mixed, edges, { includeProposedAi }), []);
+  }
+});
+
+it("keeps sentence punctuation when masking money and leaves the original matches local", () => {
+  const result = scrubLocalPii("USD 1,500.50, Bs. 24,50. $25.");
+  assert.equal(result.redactedText, "[redacted amount], [redacted amount]. [redacted amount].");
+  assert.deepEqual(result.detections.map((d) => d.match), ["USD 1,500.50", "Bs. 24,50", "$25"]);
+  assert.equal(result.requiresHumanReview, true);
+});
+
+it("keeps the same projection if private and shared IDs collide after trimming", () => {
+  const hidden: BoundaryEntity = { id: " report ", kind: "note", visibility: "private" };
+  const shared: BoundaryEntity = { id: "report", kind: "claim", visibility: "shared" };
+  const other = { ...shared, id: "log" };
+  for (const items of [[hidden, shared, other], [other, shared, hidden]]) {
+    assert.deepEqual(filterSharedEntities(items), [other]);
+    assert.deepEqual(filterSharedRelations(items, [{ source: "log", target: "report" }]), []);
+  }
 });

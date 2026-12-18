@@ -1,20 +1,25 @@
 {
   "name": "nodo-epistemic-kit",
-  "version": "0.1.0",
-  "description": "Open, zero-dependency TypeScript primitives for private/shared note boundaries, sandboxed formula verification, and V1-to-V2 peer revision in low-bandwidth community tools.",
+  "version": "0.2.0",
+  "description": "Small TypeScript tools for sharing claims, checking calculations and crediting peer revisions. Zero runtime dependencies.",
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=22.6.0"
+    "node": "^22.18.0 || >=24.0.0"
   },
   "exports": {
-    ".": "./src/index.ts",
-    "./privacy-boundary": "./src/privacy-boundary.ts",
-    "./formula-evaluator": "./src/formula-evaluator.ts",
-    "./epistemic-unit": "./src/epistemic-unit.ts"
+    ".": "./dist/index.js",
+    "./privacy-boundary": "./dist/privacy-boundary.js",
+    "./formula-evaluator": "./dist/formula-evaluator.js",
+    "./epistemic-unit": "./dist/epistemic-unit.js"
   },
   "scripts": {
-    "test": "node --test tests/*.test.ts"
+    "test": "node --test tests/*.test.ts",
+    "demo": "node examples/peer-review.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "check": "npm test && npm run typecheck && npm run build && node tests/package-smoke.mjs"
   },
   "keywords": [
     "epistemic",
@@ -29,5 +34,13 @@
     "type": "git",
     "url": "https://github.com/DanteAc13/nodo-epistemic-kit.git"
   },
-  "homepage": "https://nodo-aaa-preview.vercel.app"
+  "homepage": "https://nodo-workspace.vercel.app/",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "6.0.3"
+  }
 }

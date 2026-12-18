@@ -81,12 +81,23 @@ export function filterSharedEntities<T extends BoundaryEntity>(
   entities: readonly T[],
   options?: { includeProposedAi?: boolean },
 ): T[] {
-  const includeProposedAi = Boolean(options?.includeProposedAi);
-  return entities.filter((entity) =>
-    includeProposedAi
+  // A shared copy cannot resolve the meaning of an ID also used by a private
+  // record or a pending draft. Omit all ambiguous IDs, regardless of order.
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const { id } of entities) {
+    if (typeof id !== "string") continue;
+    const key = id.trim();
+    if (seen.has(key)) duplicates.add(key);
+    seen.add(key);
+  }
+  return entities.filter((entity) => {
+    const { id } = entity;
+    if (!id || typeof id !== "string" || id !== id.trim() || duplicates.has(id)) return false;
+    return options?.includeProposedAi === true
       ? !isPrivateEntity(entity) && entity.visibility === "shared"
-      : isSharedCommittedEntity(entity),
-  );
+      : isSharedCommittedEntity(entity);
+  });
 }
 
 export function filterSharedRelations<TRel extends BoundaryRelation>(
@@ -153,7 +164,7 @@ const SCRUB_RULES: readonly ScrubRule[] = [
   {
     kind: "currency_amount",
     pattern:
-      /(?:(?:USD|US\$|EUR|Bs\.?)\s*\d[\d.,]*|\$\s*\d[\d.,]*(?:\s*[kKmM](?![\p{L}]))?)/gu,
+      /(?:(?:USD|US\$|EUR|Bs\.?)\s*\d+(?:[.,]\d+)*|\$\s*\d+(?:[.,]\d+)*(?:\s*[kKmM](?![\p{L}]))?)/gu,
     placeholder: "[redacted amount]",
   },
   {
